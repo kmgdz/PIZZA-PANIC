@@ -63,8 +63,9 @@
 
     <script>
         // =============================================
-        // PIZZA PANIC — PRO EDITION with Yamaha R1-style Moto Engine Sound
-        // Vertical traffic + continuous aggressive motorcycle engine loop
+        // PIZZA PANIC — PRO EDITION
+        // Cars & Motorcycles now face UP (North) - Proper vertical top-down view
+        // R1-style engine sound included
         // =============================================
 
         const canvas = document.getElementById('canvas')
@@ -73,8 +74,7 @@
         const WIDTH = 640
         const HEIGHT = 480
         const PLAYER_SIZE = 58
-        const OBJECT_SIZE = 42
-        const TARGET_FRAME = 1000 / 60
+        const OBJECT_SIZE = 46
 
         let player = {
             x: WIDTH / 2,
@@ -114,16 +114,16 @@
         ]
         
         const OBSTACLE_EMOJIS = [
-            { e: '🚗', s: 1.25, rot: 0 },
-            { e: '🚕', s: 1.15, rot: 0 },
-            { e: '🚚', s: 1.45, rot: 0 },
-            { e: '🛻', s: 1.35, rot: 0 },
-            { e: '🏍️', s: 0.95, rot: 0 },
-            { e: '🚲', s: 0.85, rot: 0 }
+            { e: '🚗', s: 1.25 },
+            { e: '🚕', s: 1.15 },
+            { e: '🚚', s: 1.45 },
+            { e: '🛻', s: 1.35 },
+            { e: '🏍️', s: 0.98 },
+            { e: '🚲', s: 0.88 }
         ]
 
         // =============================================
-        // AUDIO - R1-style Aggressive Motorcycle Engine
+        // R1-STYLE MOTORCYCLE ENGINE SOUND
         // =============================================
         
         function initAudio() {
@@ -132,134 +132,105 @@
         }
         
         async function startEngineSound() {
-            if (!audioCtx || isEnginePlaying) return
+            if (isEnginePlaying) return
             initAudio()
             
-            try {
-                // Create a rich, aggressive motorcycle engine sound using oscillators + noise
-                engineGain = audioCtx.createGain()
-                engineGain.gain.value = 0.0 // start silent
-                
-                // Main engine tone (high-revving inline-4 like R1)
-                const osc1 = audioCtx.createOscillator()
-                osc1.type = 'sawtooth'
-                osc1.frequency.setValueAtTime(120, audioCtx.currentTime)
-                
-                const osc2 = audioCtx.createOscillator()
-                osc2.type = 'square'
-                osc2.frequency.setValueAtTime(240, audioCtx.currentTime)
-                
-                // Noise for exhaust / mechanical grit
-                const bufferSize = 2048
-                const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate)
-                const output = noiseBuffer.getChannelData(0)
-                for (let i = 0; i < bufferSize; i++) {
-                    output[i] = Math.random() * 2 - 1
-                }
-                const noise = audioCtx.createBufferSource()
-                noise.buffer = noiseBuffer
-                noise.loop = true
-                
-                const noiseFilter = audioCtx.createBiquadFilter()
-                noiseFilter.type = 'bandpass'
-                noiseFilter.frequency.value = 800
-                noiseFilter.Q.value = 2.5
-                
-                // Low-pass for muffler feel
-                const masterFilter = audioCtx.createBiquadFilter()
-                masterFilter.type = 'lowpass'
-                masterFilter.frequency.value = 2200
-                
-                // Connect everything
-                const gain1 = audioCtx.createGain()
-                const gain2 = audioCtx.createGain()
-                gain1.gain.value = 0.6
-                gain2.gain.value = 0.25
-                
-                osc1.connect(gain1)
-                osc2.connect(gain2)
-                noise.connect(noiseFilter).connect(gain2)
-                
-                gain1.connect(masterFilter)
-                gain2.connect(masterFilter)
-                masterFilter.connect(engineGain)
-                engineGain.connect(audioCtx.destination)
-                
-                osc1.start()
-                osc2.start()
-                noise.start()
-                
-                engineSound = { osc1, osc2, noise, masterFilter }
-                isEnginePlaying = true
-                
-                // Fade in engine
-                engineGain.gain.setValueAtTime(0, audioCtx.currentTime)
-                engineGain.gain.linearRampToValueAtTime(0.75, audioCtx.currentTime + 0.6)
-                
-            } catch (e) {
-                console.warn("Audio engine init failed", e)
-            }
+            engineGain = audioCtx.createGain()
+            engineGain.gain.value = 0
+            
+            const osc1 = audioCtx.createOscillator()  // Main engine
+            osc1.type = 'sawtooth'
+            osc1.frequency.value = 140
+            
+            const osc2 = audioCtx.createOscillator()  // Harmonics
+            osc2.type = 'square'
+            osc2.frequency.value = 280
+            
+            // Exhaust noise
+            const bufferSize = 2048
+            const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate)
+            const data = noiseBuffer.getChannelData(0)
+            for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1
+            const noise = audioCtx.createBufferSource()
+            noise.buffer = noiseBuffer
+            noise.loop = true
+            
+            const noiseFilter = audioCtx.createBiquadFilter()
+            noiseFilter.type = 'bandpass'
+            noiseFilter.frequency.value = 950
+            noiseFilter.Q.value = 3
+            
+            const masterFilter = audioCtx.createBiquadFilter()
+            masterFilter.type = 'lowpass'
+            masterFilter.frequency.value = 2800
+            
+            osc1.connect(engineGain)
+            osc2.connect(engineGain)
+            noise.connect(noiseFilter).connect(engineGain)
+            masterFilter.connect(audioCtx.destination)
+            engineGain.connect(masterFilter)
+            
+            osc1.start()
+            osc2.start()
+            noise.start()
+            
+            engineSound = { osc1, osc2, noise, masterFilter }
+            isEnginePlaying = true
+            
+            engineGain.gain.linearRampToValueAtTime(0.78, audioCtx.currentTime + 0.5)
         }
         
         function updateEngineSound() {
             if (!engineSound || !isEnginePlaying) return
             
-            // RPM simulation based on player speed + difficulty
-            const baseRPM = 180 + Math.abs(player.vx) * 18
-            const rpm = baseRPM + difficulty * 35 + Math.sin(gameTime / 300) * 20
+            const speed = Math.abs(player.vx) * 0.8 + difficulty * 28
+            const rpm = 160 + speed * 1.6 + Math.sin(gameTime / 180) * 25
             
-            // Revvy inline-4 sound
-            engineSound.osc1.frequency.setTargetAtTime(rpm * 0.8, audioCtx.currentTime, 0.08)
-            engineSound.osc2.frequency.setTargetAtTime(rpm * 1.6, audioCtx.currentTime, 0.08)
-            
-            // Dynamic filter for more aggressive high-RPM tone
-            const cutoff = 1400 + rpm * 1.8
-            engineSound.masterFilter.frequency.setTargetAtTime(Math.min(cutoff, 4800), audioCtx.currentTime, 0.12)
+            engineSound.osc1.frequency.setTargetAtTime(rpm, audioCtx.currentTime, 0.07)
+            engineSound.osc2.frequency.setTargetAtTime(rpm * 2.05, audioCtx.currentTime, 0.07)
+            engineSound.masterFilter.frequency.setTargetAtTime(1800 + rpm * 2.2, audioCtx.currentTime, 0.1)
         }
         
         function stopEngineSound() {
             if (!engineSound || !isEnginePlaying) return
-            engineGain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.8)
+            engineGain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.7)
             setTimeout(() => {
-                if (engineSound) {
-                    try {
-                        engineSound.osc1.stop()
-                        engineSound.osc2.stop()
-                        engineSound.noise.stop()
-                    } catch(e) {}
-                }
+                try {
+                    engineSound.osc1.stop()
+                    engineSound.osc2.stop()
+                    engineSound.noise.stop()
+                } catch(e) {}
                 isEnginePlaying = false
-            }, 900)
+            }, 800)
         }
         
         function playCatchSound() {
             if (!audioCtx) return
             const osc = audioCtx.createOscillator()
             const gain = audioCtx.createGain()
-            osc.frequency.setValueAtTime(820 + Math.random() * 420, audioCtx.currentTime)
-            gain.gain.value = 0.4
-            gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.22)
+            osc.frequency.setValueAtTime(880 + Math.random() * 360, audioCtx.currentTime)
+            gain.gain.value = 0.38
+            gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.2)
             osc.connect(gain).connect(audioCtx.destination)
             osc.start()
-            osc.stop(audioCtx.currentTime + 0.45)
+            osc.stop(audioCtx.currentTime + 0.4)
         }
         
         function playCrashSound() {
             if (!audioCtx) return
-            const bufferSize = 1024
-            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate)
-            const output = buffer.getChannelData(0)
-            for (let i = 0; i < bufferSize; i++) output[i] = Math.random() * 2 - 1
-            
             const noise = audioCtx.createBufferSource()
+            const buffer = audioCtx.createBuffer(1, 1024, audioCtx.sampleRate)
+            const output = buffer.getChannelData(0)
+            for (let i = 0; i < 1024; i++) output[i] = Math.random() * 2 - 1
             noise.buffer = buffer
+            
             const filter = audioCtx.createBiquadFilter()
             filter.type = 'lowpass'
-            filter.frequency.setValueAtTime(1400, audioCtx.currentTime)
-            filter.frequency.linearRampToValueAtTime(180, audioCtx.currentTime + 0.9)
+            filter.frequency.setValueAtTime(1600, audioCtx.currentTime)
+            filter.frequency.linearRampToValueAtTime(120, audioCtx.currentTime + 0.8)
             
             const gain = audioCtx.createGain()
-            gain.gain.value = 1.3
+            gain.gain.value = 1.4
             gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.85)
             
             noise.connect(filter).connect(gain).connect(audioCtx.destination)
@@ -267,21 +238,21 @@
         }
         
         // =============================================
-        // HELPERS + GAME LOGIC
+        // GAME LOGIC
         // =============================================
         
         function randomSpawnX() {
-            return 45 + Math.random() * (WIDTH - 90)
+            return 48 + Math.random() * (WIDTH - 96)
         }
         
         function spawnTopping() {
             const item = TOPPING_EMOJIS[Math.floor(Math.random() * TOPPING_EMOJIS.length)]
             toppings.push({
                 x: randomSpawnX(),
-                y: -50,
+                y: -60,
                 emoji: item.e,
                 points: item.p,
-                vy: 2.8 + Math.random() * 2.4,
+                vy: 3.2 + Math.random() * 2.6,
                 sway: Math.random() * Math.PI * 2,
                 size: OBJECT_SIZE
             })
@@ -291,26 +262,26 @@
             const item = OBSTACLE_EMOJIS[Math.floor(Math.random() * OBSTACLE_EMOJIS.length)]
             obstacles.push({
                 x: randomSpawnX(),
-                y: -70,
+                y: -80,
                 emoji: item.e,
-                vy: (4.8 + Math.random() * 3.4) * item.s,
-                size: OBJECT_SIZE + 12,
-                rotation: (Math.random() - 0.5) * 0.28
+                vy: (5.2 + Math.random() * 3.6) * item.s,
+                size: OBJECT_SIZE + 14,
+                rotation: (Math.random() - 0.5) * 0.22   // subtle tilt
             })
         }
         
         function createParticles(x, y, count, hue, isCatch = true) {
             for (let i = 0; i < count; i++) {
                 const angle = Math.random() * Math.PI * 2
-                const speed = isCatch ? 6 + Math.random() * 9 : 4 + Math.random() * 14
+                const speed = isCatch ? 7 + Math.random() * 10 : 5 + Math.random() * 16
                 particles.push({
                     x, y,
                     vx: Math.cos(angle) * speed,
-                    vy: Math.sin(angle) * speed - (isCatch ? 8 : 3),
-                    life: isCatch ? 28 + Math.random() * 18 : 42 + Math.random() * 22,
-                    size: isCatch ? 3 + Math.random() * 5 : 5 + Math.random() * 7,
-                    color: `hsl(${hue}, 100%, ${65 + Math.random() * 35}%)`,
-                    gravity: isCatch ? 0 : 0.35
+                    vy: Math.sin(angle) * speed - (isCatch ? 9 : 4),
+                    life: isCatch ? 26 + Math.random() * 16 : 38 + Math.random() * 24,
+                    size: isCatch ? 4 + Math.random() * 5 : 6 + Math.random() * 8,
+                    color: `hsl(${hue}, 100%, ${70 + Math.random() * 30}%)`,
+                    gravity: isCatch ? 0.05 : 0.4
                 })
             }
         }
@@ -318,12 +289,10 @@
         function checkCollision(a, b) {
             const dx = a.x - b.x
             const dy = a.y - b.y
-            return Math.sqrt(dx * dx + dy * dy) < (a.size * 0.48 + b.size * 0.48)
+            return Math.sqrt(dx*dx + dy*dy) < (a.size*0.47 + b.size*0.47)
         }
         
-        function clamp(value, min, max) {
-            return Math.max(min, Math.min(max, value))
-        }
+        function clamp(v, min, max) { return Math.max(min, Math.min(max, v)) }
         
         function startGame() {
             initAudio()
@@ -346,309 +315,256 @@
         function update(delta) {
             if (gameState !== 'playing') return
             
-            const speedFactor = delta / TARGET_FRAME
+            const sf = delta / (1000/60)
             gameTime += delta
             difficulty = 1 + Math.floor(gameTime / 7800)
             
-            // Player movement
+            // Player control
             const moveSpeed = 9.8
             if (keys['ArrowLeft'] || keys['a'] || keys['A']) player.vx = -moveSpeed
             else if (keys['ArrowRight'] || keys['d'] || keys['D']) player.vx = moveSpeed
-            else player.vx *= Math.pow(0.79, speedFactor)
+            else player.vx *= Math.pow(0.78, sf)
             
             if (isDragging) {
                 player.x = mouseX || touchX
                 player.vx = 0
             } else {
-                player.x += player.vx * speedFactor
+                player.x += player.vx * sf
             }
+            player.x = clamp(player.x, 42, WIDTH - 42)
             
-            player.x = clamp(player.x, 38, WIDTH - 38)
-            
-            roadOffset = (roadOffset + 12.5 * difficulty * speedFactor) % 72
+            roadOffset = (roadOffset + 13 * difficulty * sf) % 80
             
             // Spawning
             spawnTimer += delta
-            const spawnInterval = Math.max(155, 385 - difficulty * 29)
-            
-            if (spawnTimer > spawnInterval) {
-                spawnTimer -= spawnInterval
-                const roll = Math.random()
+            if (spawnTimer > Math.max(140, 360 - difficulty * 28)) {
+                spawnTimer = 0
+                const r = Math.random()
+                if (r < 0.4) spawnTopping()
+                else if (r < 0.7) { spawnTopping(); if (Math.random()<0.6) spawnTopping(); }
+                else { spawnObstacle(); if (Math.random()<0.7) spawnObstacle(); }
                 
-                if (roll < 0.42) spawnTopping()
-                else if (roll < 0.72) {
-                    spawnTopping()
-                    if (Math.random() < 0.65) spawnTopping()
-                    if (Math.random() < 0.4) spawnObstacle()
-                } else {
-                    spawnObstacle()
-                    if (Math.random() < 0.75) spawnObstacle()
-                    if (Math.random() < 0.35) spawnTopping()
-                }
-                
-                if (difficulty >= 4 && Math.random() < 0.22) {
-                    spawnTopping()
-                    spawnTopping()
-                }
+                if (difficulty > 3 && Math.random() < 0.25) spawnTopping()
             }
             
-            // Toppings
-            for (let i = toppings.length - 1; i >= 0; i--) {
+            // Update toppings
+            for (let i = toppings.length-1; i >= 0; i--) {
                 const t = toppings[i]
-                t.y += t.vy * speedFactor
-                t.sway += 0.14 * speedFactor
-                t.x += Math.sin(t.sway) * 2.1 * speedFactor
+                t.y += t.vy * sf
+                t.sway += 0.15 * sf
+                t.x += Math.sin(t.sway) * 2.3 * sf
                 
-                if (t.y > HEIGHT + 50) {
-                    toppings.splice(i, 1)
-                    continue
-                }
+                if (t.y > HEIGHT + 60) { toppings.splice(i,1); continue; }
                 
                 if (checkCollision(player, t)) {
-                    score += t.points * (1 + Math.floor(difficulty / 3))
+                    score += t.points * (1 + Math.floor(difficulty/3))
                     playCatchSound()
-                    createParticles(t.x, t.y, 16, 45, true)
-                    toppings.splice(i, 1)
+                    createParticles(t.x, t.y, 18, 48, true)
+                    toppings.splice(i,1)
                 }
             }
             
-            // Obstacles
-            for (let i = obstacles.length - 1; i >= 0; i--) {
+            // Update obstacles (facing UP / North)
+            for (let i = obstacles.length-1; i >= 0; i--) {
                 const o = obstacles[i]
-                o.y += o.vy * speedFactor
+                o.y += o.vy * sf
                 
-                if (o.y > HEIGHT + 70) {
-                    obstacles.splice(i, 1)
-                    continue
-                }
+                if (o.y > HEIGHT + 80) { obstacles.splice(i,1); continue; }
                 
                 if (checkCollision(player, o)) {
                     gameState = 'gameover'
                     playCrashSound()
                     stopEngineSound()
-                    createParticles(player.x, player.y, 32, 0, false)
-                    shakeAmount = 22
+                    createParticles(player.x, player.y, 34, 0, false)
+                    shakeAmount = 24
                     
                     if (score > highScore) {
                         highScore = score
                         localStorage.setItem('pizzaPanicHigh', highScore)
                     }
-                    return
                 }
             }
             
             // Particles
-            for (let i = particles.length - 1; i >= 0; i--) {
+            for (let i = particles.length-1; i >= 0; i--) {
                 const p = particles[i]
-                p.x += p.vx * speedFactor
-                p.y += p.vy * speedFactor
-                p.vy += p.gravity * speedFactor
-                p.life -= speedFactor
-                p.vx *= 0.96
-                p.vy *= 0.96
-                if (p.life <= 0) particles.splice(i, 1)
+                p.x += p.vx * sf
+                p.y += p.vy * sf
+                p.vy += p.gravity * sf
+                p.life -= sf
+                p.vx *= 0.965
+                p.vy *= 0.965
+                if (p.life <= 0) particles.splice(i,1)
             }
             
-            if (shakeAmount > 0) shakeAmount *= 0.83
+            if (shakeAmount > 0) shakeAmount *= 0.84
             
-            // Update R1-style engine sound
             updateEngineSound()
         }
         
         // =============================================
-        // RENDERING (unchanged from previous vertical version)
+        // RENDERING - Cars & Moto facing UP (North)
         // =============================================
         
         function drawBackground() {
             ctx.fillStyle = '#1c1c1c'
             ctx.fillRect(0, 0, WIDTH, HEIGHT)
             
-            const gradLeft = ctx.createLinearGradient(0, 0, 70, 0)
-            gradLeft.addColorStop(0, '#ff8c00')
-            gradLeft.addColorStop(1, 'transparent')
-            ctx.fillStyle = gradLeft
-            ctx.fillRect(0, 0, 68, HEIGHT)
+            // Neon curbs
+            ctx.fillStyle = '#ff8c00'
+            ctx.fillRect(0, 0, 72, HEIGHT)
+            ctx.fillRect(WIDTH-72, 0, 72, HEIGHT)
             
-            const gradRight = ctx.createLinearGradient(WIDTH, 0, WIDTH - 70, 0)
-            gradRight.addColorStop(0, '#ff8c00')
-            gradRight.addColorStop(1, 'transparent')
-            ctx.fillStyle = gradRight
-            ctx.fillRect(WIDTH - 68, 0, 68, HEIGHT)
-            
+            // Road lines
             ctx.strokeStyle = '#ffeb3b'
-            ctx.lineWidth = 10
-            ctx.setLineDash([32, 44])
-            ctx.lineDashOffset = -roadOffset * 1.4
+            ctx.lineWidth = 11
+            ctx.setLineDash([35, 48])
+            ctx.lineDashOffset = -roadOffset * 1.6
             ctx.beginPath()
-            ctx.moveTo(WIDTH * 0.235, 0)
-            ctx.lineTo(WIDTH * 0.235, HEIGHT)
-            ctx.moveTo(WIDTH * 0.765, 0)
-            ctx.lineTo(WIDTH * 0.765, HEIGHT)
+            ctx.moveTo(WIDTH*0.24, 0)
+            ctx.lineTo(WIDTH*0.24, HEIGHT)
+            ctx.moveTo(WIDTH*0.76, 0)
+            ctx.lineTo(WIDTH*0.76, HEIGHT)
             ctx.stroke()
             
-            ctx.lineWidth = 7
-            ctx.setLineDash([18, 32])
-            ctx.lineDashOffset = -roadOffset * 2.8
+            ctx.lineWidth = 6
+            ctx.setLineDash([20, 36])
+            ctx.lineDashOffset = -roadOffset * 3.2
             ctx.beginPath()
-            ctx.moveTo(WIDTH / 2, 0)
-            ctx.lineTo(WIDTH / 2, HEIGHT)
+            ctx.moveTo(WIDTH/2, 0)
+            ctx.lineTo(WIDTH/2, HEIGHT)
             ctx.stroke()
             ctx.setLineDash([])
             
-            ctx.fillStyle = '#0f0f0f'
-            ctx.fillRect(0, 0, WIDTH, 72)
-            ctx.fillStyle = '#1a1a1a'
-            for (let i = 0; i < 12; i++) {
-                const x = (i * 58 + (roadOffset % 36) * 0.4) % (WIDTH + 100)
-                ctx.fillRect(x, 12, 34, 32 + Math.sin(i * 1.3) * 14)
-            }
+            // Skyline
+            ctx.fillStyle = '#0a0a0a'
+            ctx.fillRect(0, 0, WIDTH, 78)
         }
         
         function drawObjects() {
             ctx.textAlign = 'center'
             ctx.textBaseline = 'middle'
             
+            // Toppings
             for (let t of toppings) {
                 ctx.font = `${t.size}px system-ui`
                 ctx.shadowColor = '#ffeb3b'
-                ctx.shadowBlur = 18
+                ctx.shadowBlur = 20
                 ctx.fillText(t.emoji, t.x, t.y)
-                ctx.shadowBlur = 0
             }
+            ctx.shadowBlur = 0
             
+            // Obstacles - Facing UP (North)
             for (let o of obstacles) {
                 ctx.save()
                 ctx.translate(o.x, o.y)
                 ctx.rotate(o.rotation)
+                
                 ctx.font = `${o.size}px system-ui`
-                ctx.shadowColor = '#ff3333'
-                ctx.shadowBlur = 14
+                ctx.shadowColor = '#ff4444'
+                ctx.shadowBlur = 16
                 ctx.fillText(o.emoji, 0, 0)
                 ctx.restore()
-                ctx.shadowBlur = 0
             }
+            ctx.shadowBlur = 0
             
+            // Player (delivery scooter)
             ctx.save()
             ctx.translate(player.x, player.y)
-            const tilt = clamp(player.vx * 0.013, -0.65, 0.65)
+            const tilt = clamp(player.vx * 0.014, -0.7, 0.7)
             ctx.rotate(tilt)
             
-            ctx.font = `${PLAYER_SIZE + 6}px system-ui`
+            ctx.font = `${PLAYER_SIZE + 8}px system-ui`
             ctx.shadowColor = '#00ffff'
-            ctx.shadowBlur = 22
+            ctx.shadowBlur = 24
             ctx.fillText(player.emoji, 0, 0)
             
-            ctx.font = '29px system-ui'
-            ctx.shadowBlur = 12
+            ctx.font = '32px system-ui'
             ctx.shadowColor = '#ffeb3b'
-            ctx.fillText('🍕', 14, -27)
-            
+            ctx.shadowBlur = 14
+            ctx.fillText('🍕', 16, -29)
             ctx.restore()
             ctx.shadowBlur = 0
         }
         
         function drawParticles() {
             for (let p of particles) {
-                const alpha = Math.max(0, p.life / 45)
-                ctx.globalAlpha = alpha
+                const a = Math.max(0, p.life / 40)
+                ctx.globalAlpha = a
                 ctx.fillStyle = p.color
-                ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size)
+                ctx.fillRect(p.x - p.size/2, p.y - p.size/2, p.size, p.size)
             }
             ctx.globalAlpha = 1
         }
         
         function drawUI() {
-            ctx.shadowBlur = 0
             ctx.textAlign = 'left'
-            
             ctx.font = 'bold 34px "Press Start 2P"'
-            ctx.fillStyle = '#ffffff'
-            ctx.fillText('SCORE', 26, 52)
+            ctx.fillStyle = '#fff'
+            ctx.fillText('SCORE', 28, 52)
             
             ctx.font = 'bold 48px "Press Start 2P"'
             ctx.fillStyle = '#ffeb3b'
-            ctx.fillText(score.toString().padStart(6, '0'), 26, 98)
+            ctx.fillText(score.toString().padStart(6, '0'), 28, 98)
             
             ctx.font = 'bold 18px "Press Start 2P"'
-            ctx.fillStyle = '#ff9f00'
-            ctx.fillText('HI ' + highScore.toString().padStart(6, '0'), 28, 126)
-            
-            if (difficulty > 1) {
-                ctx.font = '26px system-ui'
-                for (let i = 1; i <= Math.min(difficulty, 7); i++) {
-                    ctx.fillText('🍕', WIDTH - 38 * i, 42)
-                }
-            }
+            ctx.fillStyle = '#ffaa00'
+            ctx.fillText('HI ' + highScore.toString().padStart(6, '0'), 30, 128)
         }
         
         function drawStartScreen() {
-            ctx.fillStyle = 'rgba(15, 6, 0, 0.82)'
-            ctx.fillRect(0, 0, WIDTH, HEIGHT)
+            ctx.fillStyle = 'rgba(20,8,0,0.85)'
+            ctx.fillRect(0,0,WIDTH,HEIGHT)
             
             ctx.textAlign = 'center'
-            ctx.shadowBlur = 32
+            ctx.shadowBlur = 35
             ctx.shadowColor = '#ff8c00'
-            ctx.font = 'bold 64px "Press Start 2P"'
+            ctx.font = 'bold 66px "Press Start 2P"'
             ctx.fillStyle = '#ffeb3b'
-            ctx.fillText('PIZZA', WIDTH / 2, HEIGHT / 2 - 108)
+            ctx.fillText('PIZZA', WIDTH/2, HEIGHT/2 - 110)
             
-            ctx.shadowBlur = 48
             ctx.shadowColor = '#ff2200'
             ctx.fillStyle = '#ff3300'
-            ctx.fillText('PANIC', WIDTH / 2, HEIGHT / 2 - 38)
+            ctx.fillText('PANIC', WIDTH/2, HEIGHT/2 - 38)
             
             ctx.shadowBlur = 0
-            ctx.font = '22px "Press Start 2P"'
-            ctx.fillStyle = '#ffffff'
-            ctx.fillText('DELIVER • DODGE • REPEAT', WIDTH / 2, HEIGHT / 2 + 22)
-            
             ctx.font = 'bold 26px "Press Start 2P"'
             ctx.fillStyle = '#00ffff'
-            ctx.fillText('TAP TO START THE RIDE', WIDTH / 2, HEIGHT / 2 + 118)
+            ctx.fillText('TAP TO START DELIVERY', WIDTH/2, HEIGHT/2 + 110)
         }
         
         function drawGameOverScreen() {
-            ctx.fillStyle = 'rgba(200, 20, 0, 0.88)'
-            ctx.fillRect(0, 0, WIDTH, HEIGHT)
+            ctx.fillStyle = 'rgba(200,25,0,0.9)'
+            ctx.fillRect(0,0,WIDTH,HEIGHT)
             
             ctx.textAlign = 'center'
             ctx.shadowBlur = 30
             ctx.shadowColor = '#ff0000'
             ctx.font = 'bold 58px "Press Start 2P"'
-            ctx.fillStyle = '#ffffff'
-            ctx.fillText('CRASHED!', WIDTH / 2, HEIGHT / 2 - 88)
+            ctx.fillStyle = '#fff'
+            ctx.fillText('CRASHED!', WIDTH/2, HEIGHT/2 - 85)
             
             ctx.shadowBlur = 0
-            ctx.font = 'bold 32px "Press Start 2P"'
+            ctx.font = 'bold 34px "Press Start 2P"'
             ctx.fillStyle = '#ffeb3b'
-            ctx.fillText('FINAL SCORE', WIDTH / 2, HEIGHT / 2 - 22)
+            ctx.fillText('SCORE', WIDTH/2, HEIGHT/2 - 20)
+            ctx.font = 'bold 56px "Press Start 2P"'
+            ctx.fillText(score.toString().padStart(6,'0'), WIDTH/2, HEIGHT/2 + 48)
             
-            ctx.font = 'bold 54px "Press Start 2P"'
-            ctx.fillText(score.toString().padStart(6, '0'), WIDTH / 2, HEIGHT / 2 + 44)
-            
-            if (score === highScore && score > 0) {
-                ctx.fillStyle = '#00ff44'
-                ctx.font = 'bold 24px "Press Start 2P"'
-                ctx.fillText('★ NEW HIGH SCORE ★', WIDTH / 2, HEIGHT / 2 + 98)
-            } else {
-                ctx.fillStyle = '#ff9900'
-                ctx.font = 'bold 24px "Press Start 2P"'
-                ctx.fillText('HIGH: ' + highScore, WIDTH / 2, HEIGHT / 2 + 98)
-            }
+            ctx.fillStyle = '#00ff44'
+            ctx.font = 'bold 24px "Press Start 2P"'
+            if (score === highScore && score > 0) ctx.fillText('★ NEW HIGH SCORE ★', WIDTH/2, HEIGHT/2 + 110)
             
             ctx.fillStyle = '#00ffff'
-            ctx.font = 'bold 27px "Press Start 2P"'
-            ctx.fillText('TAP OR PRESS R TO RESTART', WIDTH / 2, HEIGHT / 2 + 168)
+            ctx.fillText('TAP / PRESS R TO RESTART', WIDTH/2, HEIGHT/2 + 170)
         }
         
         function draw() {
             ctx.clearRect(0, 0, WIDTH, HEIGHT)
             
             ctx.save()
-            if (shakeAmount > 0.6) {
-                const offsetX = (Math.random() * 2 - 1) * shakeAmount
-                const offsetY = (Math.random() * 2 - 1) * shakeAmount
-                ctx.translate(offsetX, offsetY)
+            if (shakeAmount > 0.5) {
+                ctx.translate((Math.random()-0.5)*shakeAmount, (Math.random()-0.5)*shakeAmount)
             }
             
             drawBackground()
@@ -668,10 +584,6 @@
             ctx.restore()
         }
         
-        // =============================================
-        // GAME LOOP & INPUT
-        // =============================================
-        
         function loop(timestamp) {
             if (!lastTime) lastTime = timestamp
             const delta = Math.min(timestamp - lastTime, 40)
@@ -679,30 +591,28 @@
             
             update(delta)
             draw()
-            
             requestAnimationFrame(loop)
         }
         
         function setupInput() {
             window.addEventListener('keydown', e => {
                 keys[e.key] = true
-                if ((gameState === 'start' || gameState === 'gameover') &&
+                if ((gameState === 'start' || gameState === 'gameover') && 
                     (e.key === ' ' || e.key === 'Enter' || e.key.toLowerCase() === 'r')) {
                     startGame()
                 }
             })
-            
             window.addEventListener('keyup', e => keys[e.key] = false)
             
             canvas.addEventListener('mousedown', e => { isDragging = true; mouseX = e.offsetX })
-            canvas.addEventListener('mousemove', e => { if (isDragging) mouseX = e.offsetX })
+            canvas.addEventListener('mousemove', e => { if(isDragging) mouseX = e.offsetX })
             window.addEventListener('mouseup', () => isDragging = false)
             
             canvas.addEventListener('touchstart', e => {
                 e.preventDefault()
                 isDragging = true
                 touchX = e.touches[0].clientX - canvas.getBoundingClientRect().left
-                if (gameState === 'start' || gameState === 'gameover') startGame()
+                if (gameState !== 'playing') startGame()
             }, { passive: false })
             
             canvas.addEventListener('touchmove', e => {
@@ -713,17 +623,14 @@
             canvas.addEventListener('touchend', () => isDragging = false)
             
             canvas.addEventListener('click', () => {
-                if (gameState === 'start' || gameState === 'gameover') startGame()
+                if (gameState !== 'playing') startGame()
             })
-            
-            canvas.addEventListener('contextmenu', e => e.preventDefault())
         }
         
         function init() {
             highScore = parseInt(localStorage.getItem('pizzaPanicHigh') || '0')
             setupInput()
             requestAnimationFrame(loop)
-            console.log('%c🍕 PIZZA PANIC — R1 Engine Sound Activated 🔥', 'color:#ff8c00; font-family:monospace')
         }
         
         window.onload = init
