@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PIZZA PANIC</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+        
+        body {
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(#1a0f00, #3d1f00);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: 'Press Start 2P', system-ui;
+            overflow: hidden;
+            touch-action: none;
+        }
+        
+        .game-container {
+            position: relative;
+            box-shadow: 0 0 40px rgba(255, 140, 0, 0.8);
+            border: 8px solid #ff8c00;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        
+        canvas {
+            display: block;
+            background: #222;
+            image-rendering: pixelated;
+        }
+        
+        .instructions {
+            position: absolute;
+            bottom: 15px;
+            left: 0;
+            right: 0;
+            text-align: center;
+            color: #ff0;
+            font-size: 12px;
+            text-shadow: 0 0 8px #ff0;
+            pointer-events: none;
+            opacity: 0.7;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <canvas id="canvas" width="640" height="480"></canvas>
+        <div class="instructions">
+            ← → / A D  or  DRAG / SWIPE
+        </div>
+    </div>
+
+    <script>
+        // =============================================
+        // PIZZA PANIC - Complete single-file HTML5 game
+        // Fast, chaotic, addictive delivery chaos!
+        // Vanilla HTML + CSS + JS + Canvas only
+        // =============================================
+
+        const canvas = document.getElementById('canvas')
+        const ctx = canvas.getContext('2d')
+        
+        // Game constants
+        const WIDTH = 640
+        const HEIGHT = 480
+        const PLAYER_SIZE = 58
+        const OBJECT_SIZE = 42
+        
+        // Game variables
+        let player = {
+            x: WIDTH / 2,
+            y: HEIGHT - 90,
+            vx: 0,
+            size: PLAYER_SIZE,
+            emoji: '🏍️'  // Delivery scooter for that chaotic bike vibe
+        }
+        
+        let toppings = []      // falling goodies
+        let obstacles = []     // deadly traffic
+        let score = 0
+        let highScore = localStorage.getItem('pizzaPanicHigh') || 0
+        let gameState = 'start' // 'start' | 'playing' | 'gameover'
+        let roadOffset = 0
+        let spawnTimer = 0
+        let difficulty = 1
+        let lastTime = 0
+        let gameTime = 0
+        
+        // Input
+        let keys = {}
+        let mouseX = WIDTH / 2
+        let isDragging = false
+        let touchX = WIDTH / 2
+        
+        // Topping & obstacle pools (for variety & chaos)
+        const TOPPING_EMOJIS = [
+            { e: '🍕', p: 25 },  // big score
+            { e: '🍅', p: 15 },
+            { e: '🧀', p: 20 },
+            { e: '🌶️', p: 30 },
+            { e: '🍄', p: 18 },
+            { e: '🧄', p: 12 },
+            { e: '🫑', p: 22 }
+        ]
+        
+        const OBSTACLE_EMOJIS = [
+            { e: '🚗', s: 1.2 },
+            { e: '🚕', s: 1.1 },
+            { e: '🚚', s: 1.4 },
+            { e: '🛻', s: 1.3 },
+            { e: '🏍️', s: 0.9 }
+        ]
+        
+        // =============================================
+        // HELPER FUNCTIONS
+        // =============================================
+        
+        function randomSpawnX() {
+            return 40 + Math.random() * (WIDTH - 80)
+        }
+        
+        function spawnTopping() {
+            const item = TOPPING_EMOJIS[Math.floor(Math.random() * TOPPING_EMOJIS.length)]
+            toppings.push({
+                x: randomSpawnX(),
+                y: -50,
+                emoji: item.e,
+                points: item.p,
+                vy: 2.8 + Math.random() * 2.2,
+                sway: Math.random() * Math.PI * 2,   // for chaotic wobble
+                size: OBJECT_SIZE
+            })
+        }
+        
+        function spawnObstacle() {
+            const item = OBSTACLE_EMOJIS[Math.floor(Math.random() * OBSTACLE_EMOJIS.length)]
+            obstacles.push({
+                x: randomSpawnX(),
+                y: -60,
+                emoji: item.e,
+                vy: (4.5 + Math.random() * 3) * item.s,
+                size: OBJECT_SIZE + 8
+            })
+        }
+        
+        function checkCollision(a, b) {
+            // Simple circle-based collision (feels forgiving & fun)
+            const dx = a.x - b.x
+            const dy = a.y - b.y
+            const distance = Math.sqrt(dx * dx + dy * dy)
+            return distance < (a.size / 2 + b.size / 2) * 0.85
+        }
+        
+        function clamp(value, min, max) {
+            return Math.max(min, Math.min(max, value))
+        }
+        
+        // =============================================
+        // GAME LOGIC
+        // =============================================
+        
+        function startGame() {
+            // Reset everything
+            player.x = WIDTH / 2
+            player.vx = 0
+            toppings = []
+            obstacles = []
+            score = 0
+            difficulty = 1
+            spawnTimer = 0
+            gameTime = 0
+            roadOffset = 0
+            gameState = 'playing'
+        }
+        
+        function update(delta) {
+            if (gameState !== 'playing') return
+            
+            gameTime += delta
+            difficulty = 1 + Math.floor(gameTime / 8000) // ramps up every ~8 seconds
+            
+            // === PLAYER MOVEMENT ===
+            // Keyboard (desktop)
+            let moveSpeed = 9.5
+            if (keys['ArrowLeft'] || keys['a'] || keys['A']) player.vx = -moveSpeed
+            else if (keys['ArrowRight'] || keys['d'] || keys['D']) player.vx = moveSpeed
+            else {
+                // Inertia when no keys pressed
+                player.vx *= 0.82
+            }
+            
+            // Mouse / Touch (overrides keyboard when dragging)
+            if (isDragging) {
+                player.x = mouseX || touchX
+                player.vx = 0
+            } else {
+                player.x += player.vx
+            }
+            
+            // Clamp player to screen
+            player.x = clamp(player.x, 35, WIDTH - 35)
+            
+            // === BACKGROUND ROAD SCROLL ===
+            roadOffset = (roadOffset + 11 * difficulty) % 60
+            
+            // === SPAWN CHAOS ===
+            spawnTimer += delta
+            const spawnRate = Math.max(180, 420 - difficulty * 35)
+            
+            if (spawnTimer > spawnRate) {
+                spawnTimer = 0
+                
+                // Random burst of toppings + traffic
+                const burst = Math.random()
+                if (burst < 0.45) {
+                    // Normal single spawn
+                    if (Math.random() < 0.68) spawnTopping()
+                    else spawnObstacle()
+                } else if (burst < 0.75) {
+                    // Double chaos!
+                    spawnTopping()
+                    if (Math.random() < 0.6) spawnTopping()
+                    if (Math.random() < 0.45) spawnObstacle()
+                } else {
+                    // Traffic heavy!
+                    spawnObstacle()
+                    if (Math.random() < 0.7) spawnObstacle()
+                    if (Math.random() < 0.3) spawnTopping()
+                }
+                
+                // Occasional triple topping rain
+                if (difficulty > 3 && Math.random() < 0.15) {
+                    spawnTopping()
+                    spawnTopping()
+                }
+            }
+            
+            // === UPDATE TOPPINGS ===
+            for (let i = toppings.length - 1; i >= 0; i--) {
+                const t = toppings[i]
+                t.y += t.vy
+                // Chaotic sway (feels alive)
+                t.sway += 0.12
+                t.x += Math.sin(t.sway) * 1.8
+                
+                // Off-screen cleanup
+                if (t.y > HEIGHT + 40) {
+                    toppings.splice(i, 1)
+                    continue
+                }
+                
+                // Catch!
+                if (checkCollision(player, t)) {
+                    score += t.points
+                    // Quick visual feedback particle (simple)
+                    toppings.splice(i, 1)
+                }
+            }
+            
+            // === UPDATE OBSTACLES (TRAFFIC) ===
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                const o = obstacles[i]
+                o.y += o.vy
+                
+                if (o.y > HEIGHT + 50) {
+                    obstacles.splice(i, 1)
+                    continue
+                }
+                
+                // CRASH!
+                if (checkCollision(player, o)) {
+                    gameState = 'gameover'
+                    if (score > highScore) {
+                        highScore = score
+                        localStorage.setItem('pizzaPanicHigh', highScore)
+                    }
+                    return
+                }
+            }
+            
+            // === DIFFICULTY FEEDBACK ===
+            // Faster objects over time
+            if (gameTime % 12000 < delta) {
+                // Every 12 seconds a little extra madness
+                if (Math.random() < 0.5) spawnObstacle()
+            }
+        }
+        
+        // =============================================
+        // RENDERING
+        // =============================================
+        
+        function drawBackground() {
+            // Asphalt road
+            ctx.fillStyle = '#1f1f1f'
+            ctx.fillRect(0, 0, WIDTH, HEIGHT)
+            
+            // Curb / sidewalk glow
+            ctx.fillStyle = '#3a2a1f'
+            ctx.fillRect(0, 0, 55, HEIGHT)
+            ctx.fillRect(WIDTH - 55, 0, 55, HEIGHT)
+            
+            // Yellow road lines (scrolling)
+            ctx.strokeStyle = '#ffeb3b'
+            ctx.lineWidth = 9
+            ctx.setLineDash([28, 38])
+            ctx.lineDashOffset = -roadOffset
+            
+            // Left lane marker
+            ctx.beginPath()
+            ctx.moveTo(WIDTH * 0.22, 0)
+            ctx.lineTo(WIDTH * 0.22, HEIGHT)
+            ctx.stroke()
+            
+            // Right lane marker
+            ctx.beginPath()
+            ctx.moveTo(WIDTH * 0.78, 0)
+            ctx.lineTo(WIDTH * 0.78, HEIGHT)
+            ctx.stroke()
+            
+            // Center dashed line (extra chaos)
+            ctx.lineWidth = 6
+            ctx.setLineDash([14, 24])
+            ctx.lineDashOffset = -roadOffset * 1.6
+            ctx.beginPath()
+            ctx.moveTo(WIDTH / 2, 0)
+            ctx.lineTo(WIDTH / 2, HEIGHT)
+            ctx.stroke()
+            
+            // Reset dash
+            ctx.setLineDash([])
+            
+            // Road edge highlights
+            ctx.fillStyle = 'rgba(255,235,59,0.15)'
+            ctx.fillRect(52, 0, 8, HEIGHT)
+            ctx.fillRect(WIDTH - 60, 0, 8, HEIGHT)
+            
+            // City skyline silhouette at top (fast & fun)
+            ctx.fillStyle = '#111'
+            ctx.fillRect(0, 0, WIDTH, 68)
+            ctx.fillStyle = '#1a1a1a'
+            for (let i = 0; i < 9; i++) {
+                const x = i * 78 + (roadOffset % 40) * 0.3
+                ctx.fillRect(x, 18 + Math.sin(i) * 8, 42, 60)
+            }
+        }
+        
+        function drawObjects() {
+            // Draw toppings first (they should be under the scooter)
+            ctx.textAlign = 'center'
+            ctx.textBaseline = 'middle'
+            
+            for (let t of toppings) {
+                ctx.font = `${t.size}px system-ui`
+                ctx.shadowColor = '#ffeb3b'
+                ctx.shadowBlur = 12
+                ctx.fillText(t.emoji, t.x, t.y)
+                ctx.shadowBlur = 0
+            }
+            
+            // Draw traffic (obstacles)
+            for (let o of obstacles) {
+                ctx.font = `${o.size}px system-ui`
+                ctx.shadowColor = '#f33'
+                ctx.shadowBlur = 8
+                ctx.fillText(o.emoji, o.x, o.y)
+                ctx.shadowBlur = 0
+            }
+            
+            // Draw player last
+            ctx.font = `${PLAYER_SIZE + 4}px system-ui`
+            ctx.shadowColor = '#0ff'
+            ctx.shadowBlur = 18
+            ctx.fillText(player.emoji, player.x, player.y)
+            ctx.shadowBlur = 0
+            
+            // Little pizza box on the scooter (extra polish)
+            ctx.font = '28px system-ui'
+            ctx.fillText('🍕', player.x + 8, player.y - 22)
+        }
+        
+        function drawUI() {
+            ctx.textAlign = 'left'
+            ctx.shadowBlur = 0
+            
+            // Score
+            ctx.font = 'bold 32px "Press Start 2P"'
+            ctx.fillStyle = '#fff'
+            ctx.fillText('SCORE', 22, 48)
+            
+            ctx.font = 'bold 42px "Press Start 2P"'
+            ctx.fillStyle = '#ffeb3b'
+            ctx.fillText(score.toString().padStart(6, '0'), 24, 92)
+            
+            // High score (tiny)
+            ctx.font = 'bold 16px "Press Start 2P"'
+            ctx.fillStyle = '#ff8800'
+            ctx.fillText('HI ' + highScore.toString().padStart(6, '0'), 24, 118)
+            
+            // Difficulty indicator (small pizza slices)
+            if (difficulty > 1) {
+                ctx.font = '22px system-ui'
+                for (let i = 1; i <= Math.min(difficulty, 6); i++) {
+                    ctx.fillText('🍕', WIDTH - 38 * i, 38)
+                }
+            }
+        }
+        
+        function drawStartScreen() {
+            ctx.fillStyle = 'rgba(10, 4, 0, 0.75)'
+            ctx.fillRect(0, 0, WIDTH, HEIGHT)
+            
+            // Title
+            ctx.textAlign = 'center'
+            ctx.shadowBlur = 30
+            ctx.shadowColor = '#ff8c00'
+            ctx.font = 'bold 58px "Press Start 2P"'
+            ctx.fillStyle = '#ffeb3b'
+            ctx.fillText('PIZZA', WIDTH / 2, HEIGHT / 2 - 92)
+            
+            ctx.shadowBlur = 40
+            ctx.shadowColor = '#ff2200'
+            ctx.fillStyle = '#ff3300'
+            ctx.fillText('PANIC', WIDTH / 2, HEIGHT / 2 - 32)
+            
+            ctx.shadowBlur = 0
+            
+            // Subtitle
+            ctx.font = '22px "Press Start 2P"'
+            ctx.fillStyle = '#fff'
+            ctx.fillText('DELIVER OR DIE', WIDTH / 2, HEIGHT / 2 + 28)
+            
+            ctx.font = '18px "Press Start 2P"'
+            ctx.fillStyle = '#ffeb3b'
+            ctx.fillText('CATCH TOPPINGS • DODGE TRAFFIC', WIDTH / 2, HEIGHT / 2 + 78)
+            
+            // Tap prompt
+            ctx.fillStyle = '#0ff'
+            ctx.font = 'bold 24px "Press Start 2P"'
+            ctx.fillText('TAP OR PRESS ANY KEY', WIDTH / 2, HEIGHT / 2 + 148)
+            
+            // Little animation
+            ctx.font = '48px system-ui'
+            ctx.fillText('🏍️🍕🚗', WIDTH / 2 - 110, HEIGHT / 2 + 200)
+            ctx.fillText('🍅🧀🌶️', WIDTH / 2 + 60, HEIGHT / 2 + 200)
+        }
+        
+        function drawGameOverScreen() {
+            // Dark overlay
+            ctx.fillStyle = 'rgba(180, 20, 0, 0.82)'
+            ctx.fillRect(0, 0, WIDTH, HEIGHT)
+            
+            ctx.textAlign = 'center'
+            ctx.shadowBlur = 25
+            ctx.shadowColor = '#ff0000'
+            ctx.font = 'bold 56px "Press Start 2P"'
+            ctx.fillStyle = '#fff'
+            ctx.fillText('GAME OVER', WIDTH / 2, HEIGHT / 2 - 70)
+            
+            ctx.shadowBlur = 0
+            
+            // Final score
+            ctx.font = 'bold 32px "Press Start 2P"'
+            ctx.fillStyle = '#ffeb3b'
+            ctx.fillText('YOUR SCORE', WIDTH / 2, HEIGHT / 2 - 12)
+            
+            ctx.font = 'bold 52px "Press Start 2P"'
+            ctx.fillText(score.toString().padStart(6, '0'), WIDTH / 2, HEIGHT / 2 + 48)
+            
+            // High score flash
+            if (score === highScore && score > 0) {
+                ctx.fillStyle = '#0f0'
+                ctx.font = 'bold 22px "Press Start 2P"'
+                ctx.fillText('NEW HIGH SCORE!', WIDTH / 2, HEIGHT / 2 + 98)
+            } else {
+                ctx.fillStyle = '#ff8800'
+                ctx.font = 'bold 22px "Press Start 2P"'
+                ctx.fillText('HIGH: ' + highScore, WIDTH / 2, HEIGHT / 2 + 98)
+            }
+            
+            // Restart prompt
+            ctx.fillStyle = '#0ff'
+            ctx.font = 'bold 26px "Press Start 2P"'
+            ctx.fillText('TAP OR PRESS R TO RESTART', WIDTH / 2, HEIGHT / 2 + 162)
+            
+            // Tiny pizza death
+            ctx.font = '60px system-ui'
+            ctx.fillText('💥🍕', WIDTH / 2, HEIGHT / 2 + 210)
+        }
+        
+        function draw() {
+            ctx.clearRect(0, 0, WIDTH, HEIGHT)
+            drawBackground()
+            
+            if (gameState === 'playing') {
+                drawObjects()
+                drawUI()
+            } else if (gameState === 'start') {
+                drawStartScreen()
+            } else if (gameState === 'gameover') {
+                drawObjects() // leave the crash on screen
+                drawGameOverScreen()
+            }
+        }
+        
+        // =============================================
+        // GAME LOOP
+        // =============================================
+        
+        function loop(timestamp) {
+            if (!lastTime) lastTime = timestamp
+            const delta = Math.min(timestamp - lastTime, 32) // cap delta for consistency
+            lastTime = timestamp
+            
+            update(delta)
+            draw()
+            
+            requestAnimationFrame(loop)
+        }
+        
+        // =============================================
+        // INPUT HANDLING
+        // =============================================
+        
+        function setupInput() {
+            // Keyboard
+            window.addEventListener('keydown', e => {
+                keys[e.key] = true
+                
+                if ((gameState === 'start' || gameState === 'gameover') && 
+                    (e.key === ' ' || e.key === 'Enter' || e.key.toLowerCase() === 'r')) {
+                    startGame()
+                }
+            })
+            
+            window.addEventListener('keyup', e => {
+                keys[e.key] = false
+            })
+            
+            // Mouse + Touch (drag to move)
+            canvas.addEventListener('mousedown', e => {
+                isDragging = true
+                mouseX = e.offsetX
+            })
+            
+            canvas.addEventListener('mousemove', e => {
+                if (isDragging) mouseX = e.offsetX
+            })
+            
+            window.addEventListener('mouseup', () => {
+                isDragging = false
+            })
+            
+            // Touch support (perfect for mobile)
+            canvas.addEventListener('touchstart', e => {
+                e.preventDefault()
+                isDragging = true
+                touchX = e.touches[0].clientX - canvas.getBoundingClientRect().left
+            }, { passive: false })
+            
+            canvas.addEventListener('touchmove', e => {
+                e.preventDefault()
+                if (isDragging) {
+                    touchX = e.touches[0].clientX - canvas.getBoundingClientRect().left
+                }
+            }, { passive: false })
+            
+            canvas.addEventListener('touchend', () => {
+                isDragging = false
+            })
+            
+            // Click anywhere on game over / start also restarts
+            canvas.addEventListener('click', () => {
+                if (gameState === 'start' || gameState === 'gameover') {
+                    startGame()
+                }
+            })
+            
+            // Prevent context menu on long press
+            canvas.addEventListener('contextmenu', e => e.preventDefault())
+        }
+        
+        // =============================================
+        // START THE GAME
+        // =============================================
+        
+        function init() {
+            setupInput()
+            requestAnimationFrame(loop)
+            
+            // Console easter egg for devs
+            console.log('%c🍕 PIZZA PANIC READY! Fast & chaotic as promised 🔥', 'color:#ff8c00; font-family:monospace; font-size:13px')
+        }
+        
+        window.onload = init
+    </script>
+</body>
+</html>
